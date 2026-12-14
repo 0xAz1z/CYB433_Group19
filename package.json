@@ -1,0 +1,11 @@
+{
+  "name": "cyb433-group19-academic-credentials",
+  "version": "1.0.0",
+  "description": "CYB433 Group 19 - Academic Credentials Registry Smart Contract",
+  "scripts": {
+    "test": "hardhat test",
+    "coverage": "hardhat coverage",
+    "gas": "REPORT_GAS=true npx hardhat test"
+  },
+  "license": "MIT"
+}
