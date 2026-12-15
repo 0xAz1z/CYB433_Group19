@@ -7,5 +7,10 @@
     "coverage": "hardhat coverage",
     "gas": "REPORT_GAS=true npx hardhat test"
   },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "dotenv": "^16.4.5",
+    "hardhat": "^2.28.0"
+  },
   "license": "MIT"
 }
