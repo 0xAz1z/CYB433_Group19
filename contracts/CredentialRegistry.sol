@@ -6,7 +6,7 @@ pragma solidity ^0.8.20;
  * @notice Academic Credentials Registry for issuing, verifying, suspending,
  *         expiring, and revoking university degrees without storing plain-text PII.
  * @dev Core contract structure, data model, lifecycle functions, and events
- *      authored by student 4500005.
+ *      authored by Abdulaziz Haya Alharbi 4500005.
  */
 contract CredentialRegistry {
     /// @notice Lifecycle states of an academic credential.
