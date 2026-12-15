@@ -3,12 +3,12 @@
 ## Group Members
 | Name | Student ID |
 | --- | --- |
-| Member 1 | TODO |
-| Member 2 | TODO |
-| Member 3 | TODO |
-| Member 4 | TODO |
-| Member 5 | TODO |
-| Member 6 | TODO |
+| Member 1 | 4405370 |
+| Member 2 | 4503274 |
+| Member 3 | 4500005 |
+| Member 4 | 4505761 |
+| Member 5 | 4505769 |
+| Member 6 | 4503501 |
 
 ## Deployment Details (Sepolia Testnet)
 - **Contract Address:** `TBD`
