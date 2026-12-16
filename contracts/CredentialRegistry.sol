@@ -6,9 +6,39 @@ pragma solidity ^0.8.20;
  * @notice Academic Credentials Registry for issuing, verifying, suspending,
  *         expiring, and revoking university degrees without storing plain-text PII.
  * @dev Core contract structure, data model, lifecycle functions, and events
- *      authored by Abdulaziz Haya Alharbi 4500005.
+ *      authored by Abdulaziz Haya Alharbi (4500005).
+ *      Access control modifiers, strict input validation, custom errors, and
+ *      privacy-preserving hash/CID enforcement authored by Abdulrhman Ali Alblowi (4503274).
  */
 contract CredentialRegistry {
+    // -------------------------------------------------------------------------
+    // Custom Errors (Gas-efficient error handling - 4503274)
+    // -------------------------------------------------------------------------
+
+    error UnauthorizedAdmin(address caller);
+    error UnauthorizedIssuer(address caller);
+    error UnauthorizedActor(address caller);
+    error ZeroAddress();
+    error InvalidCredentialId();
+    error InvalidDataHash();
+    error InvalidIpfsCid();
+    error InvalidExpiration(uint64 provided, uint256 currentTimestamp);
+    error EmptyReason();
+    error IssuerAlreadyAuthorized(address issuer);
+    error IssuerNotAuthorized(address issuer);
+    error CredentialAlreadyExists(bytes32 credentialId);
+    error CredentialNotFound(bytes32 credentialId);
+    error InvalidCredentialStatus(
+        bytes32 credentialId,
+        CredentialStatus current,
+        CredentialStatus expected
+    );
+    error CredentialNotExpired(bytes32 credentialId, uint64 expiresAt);
+
+    // -------------------------------------------------------------------------
+    // Data Types & State Variables
+    // -------------------------------------------------------------------------
+
     /// @notice Lifecycle states of an academic credential.
     enum CredentialStatus {
         None,
@@ -18,7 +48,7 @@ contract CredentialRegistry {
         Expired
     }
 
-    /// @notice On-chain record for a single academic credential (no plain-text PII).
+    /// @notice On-chain record for a single academic credential (strictly no plain-text PII).
     struct Credential {
         bytes32 dataHash;
         string ipfsCid;
@@ -81,6 +111,38 @@ contract CredentialRegistry {
     event CredentialExpired(bytes32 indexed credentialId);
 
     // -------------------------------------------------------------------------
+    // Access Control Modifiers (4503274)
+    // -------------------------------------------------------------------------
+
+    /// @notice Restricts function execution exclusively to the university admin.
+    modifier onlyAdmin() {
+        if (msg.sender != admin) revert UnauthorizedAdmin(msg.sender);
+        _;
+    }
+
+    /// @notice Restricts function execution exclusively to accredited issuers.
+    modifier onlyAuthorizedIssuer() {
+        if (!authorizedIssuers[msg.sender]) revert UnauthorizedIssuer(msg.sender);
+        _;
+    }
+
+    /// @notice Restricts function execution to the credential's original issuer or the admin.
+    modifier onlyIssuerOrAdmin(bytes32 credentialId) {
+        Credential storage cred = credentials[credentialId];
+        if (cred.status == CredentialStatus.None) revert CredentialNotFound(credentialId);
+        if (msg.sender != cred.issuer && msg.sender != admin) {
+            revert UnauthorizedActor(msg.sender);
+        }
+        _;
+    }
+
+    /// @notice Ensures an address parameter is not the zero address.
+    modifier validAddress(address account) {
+        if (account == address(0)) revert ZeroAddress();
+        _;
+    }
+
+    // -------------------------------------------------------------------------
     // Constructor
     // -------------------------------------------------------------------------
 
@@ -97,8 +159,9 @@ contract CredentialRegistry {
      * @notice Authorizes a university faculty or registrar address to issue credentials.
      * @param issuer Address to grant issuer privileges.
      */
-    function addIssuer(address issuer) public {
-        require(msg.sender == admin, "Only admin can add issuer");
+    function addIssuer(address issuer) public onlyAdmin validAddress(issuer) {
+        if (authorizedIssuers[issuer]) revert IssuerAlreadyAuthorized(issuer);
+
         authorizedIssuers[issuer] = true;
         emit IssuerAdded(issuer, msg.sender);
     }
@@ -107,8 +170,9 @@ contract CredentialRegistry {
      * @notice Removes issuer privileges from an address.
      * @param issuer Address to revoke issuer privileges from.
      */
-    function removeIssuer(address issuer) public {
-        require(msg.sender == admin, "Only admin can remove issuer");
+    function removeIssuer(address issuer) public onlyAdmin validAddress(issuer) {
+        if (!authorizedIssuers[issuer]) revert IssuerNotAuthorized(issuer);
+
         authorizedIssuers[issuer] = false;
         emit IssuerRemoved(issuer, msg.sender);
     }
@@ -117,8 +181,7 @@ contract CredentialRegistry {
      * @notice Transfers administrative control to a new university admin address.
      * @param newAdmin Address of the new administrator.
      */
-    function transferAdmin(address newAdmin) public {
-        require(msg.sender == admin, "Only admin can transfer role");
+    function transferAdmin(address newAdmin) public onlyAdmin validAddress(newAdmin) {
         address previousAdmin = admin;
         admin = newAdmin;
         emit AdminTransferred(previousAdmin, newAdmin);
@@ -129,23 +192,28 @@ contract CredentialRegistry {
     // -------------------------------------------------------------------------
 
     /**
-     * @notice Issues a new academic credential record.
-     * @param credentialId Unique identifier for the credential.
-     * @param dataHash Cryptographic hash of off-chain degree & graduate commitment.
-     * @param ipfsCid IPFS Content Identifier pointing to off-chain credential metadata.
-     * @param expiresAt Optional expiration timestamp (0 means non-expiring degree).
+     * @notice Issues a new privacy-preserving academic credential record.
+     * @dev Stores only cryptographic commitment (dataHash) and off-chain IPFS CID; no plain-text PII.
+     * @param credentialId Unique non-zero identifier for the credential.
+     * @param dataHash Non-zero cryptographic hash of off-chain degree & graduate commitment.
+     * @param ipfsCid Non-empty IPFS Content Identifier pointing to off-chain encrypted/hashed metadata.
+     * @param expiresAt Optional future expiration timestamp (0 means non-expiring degree).
      */
     function issueCredential(
         bytes32 credentialId,
         bytes32 dataHash,
         string memory ipfsCid,
         uint64 expiresAt
-    ) public {
-        require(authorizedIssuers[msg.sender], "Only authorized issuer");
-        require(
-            credentials[credentialId].status == CredentialStatus.None,
-            "Credential already exists"
-        );
+    ) public onlyAuthorizedIssuer {
+        if (credentialId == bytes32(0)) revert InvalidCredentialId();
+        if (dataHash == bytes32(0)) revert InvalidDataHash();
+        if (bytes(ipfsCid).length == 0) revert InvalidIpfsCid();
+        if (expiresAt != 0 && expiresAt <= block.timestamp) {
+            revert InvalidExpiration(expiresAt, block.timestamp);
+        }
+        if (credentials[credentialId].status != CredentialStatus.None) {
+            revert CredentialAlreadyExists(credentialId);
+        }
 
         credentials[credentialId] = Credential({
             dataHash: dataHash,
@@ -167,15 +235,22 @@ contract CredentialRegistry {
     /**
      * @notice Temporarily suspends an active credential (e.g., pending academic review).
      * @param credentialId Identifier of the credential to suspend.
-     * @param reason Non-PII administrative reason for suspension.
+     * @param reason Non-empty, non-PII administrative reason for suspension.
      */
-    function suspendCredential(bytes32 credentialId, string memory reason) public {
+    function suspendCredential(bytes32 credentialId, string memory reason)
+        public
+        onlyIssuerOrAdmin(credentialId)
+    {
+        if (bytes(reason).length == 0) revert EmptyReason();
+
         Credential storage cred = credentials[credentialId];
-        require(cred.status == CredentialStatus.Active, "Credential is not active");
-        require(
-            msg.sender == cred.issuer || msg.sender == admin,
-            "Not issuer or admin"
-        );
+        if (cred.status != CredentialStatus.Active) {
+            revert InvalidCredentialStatus(
+                credentialId,
+                cred.status,
+                CredentialStatus.Active
+            );
+        }
 
         cred.status = CredentialStatus.Suspended;
         cred.statusReason = reason;
@@ -187,10 +262,16 @@ contract CredentialRegistry {
      * @notice Reinstates a suspended credential back to Active status (Admin only).
      * @param credentialId Identifier of the suspended credential.
      */
-    function reinstateCredential(bytes32 credentialId) public {
-        require(msg.sender == admin, "Only admin can reinstate");
+    function reinstateCredential(bytes32 credentialId) public onlyAdmin {
         Credential storage cred = credentials[credentialId];
-        require(cred.status == CredentialStatus.Suspended, "Credential is not suspended");
+        if (cred.status == CredentialStatus.None) revert CredentialNotFound(credentialId);
+        if (cred.status != CredentialStatus.Suspended) {
+            revert InvalidCredentialStatus(
+                credentialId,
+                cred.status,
+                CredentialStatus.Suspended
+            );
+        }
 
         cred.status = CredentialStatus.Active;
         cred.statusReason = "";
@@ -201,19 +282,25 @@ contract CredentialRegistry {
     /**
      * @notice Permanently withdraws a credential (irreversible).
      * @param credentialId Identifier of the credential to revoke.
-     * @param reason Non-PII administrative reason for revocation.
+     * @param reason Non-empty, non-PII administrative reason for revocation.
      */
-    function revokeCredential(bytes32 credentialId, string memory reason) public {
+    function revokeCredential(bytes32 credentialId, string memory reason)
+        public
+        onlyIssuerOrAdmin(credentialId)
+    {
+        if (bytes(reason).length == 0) revert EmptyReason();
+
         Credential storage cred = credentials[credentialId];
-        require(
-            cred.status == CredentialStatus.Active ||
-                cred.status == CredentialStatus.Suspended,
-            "Credential cannot be revoked"
-        );
-        require(
-            msg.sender == cred.issuer || msg.sender == admin,
-            "Not issuer or admin"
-        );
+        if (
+            cred.status != CredentialStatus.Active &&
+            cred.status != CredentialStatus.Suspended
+        ) {
+            revert InvalidCredentialStatus(
+                credentialId,
+                cred.status,
+                CredentialStatus.Active
+            );
+        }
 
         cred.status = CredentialStatus.Revoked;
         cred.revokedAt = uint64(block.timestamp);
@@ -228,11 +315,17 @@ contract CredentialRegistry {
      */
     function markExpired(bytes32 credentialId) public {
         Credential storage cred = credentials[credentialId];
-        require(cred.status == CredentialStatus.Active, "Credential is not active");
-        require(
-            cred.expiresAt != 0 && block.timestamp >= cred.expiresAt,
-            "Credential has not expired"
-        );
+        if (cred.status == CredentialStatus.None) revert CredentialNotFound(credentialId);
+        if (cred.status != CredentialStatus.Active) {
+            revert InvalidCredentialStatus(
+                credentialId,
+                cred.status,
+                CredentialStatus.Active
+            );
+        }
+        if (cred.expiresAt == 0 || block.timestamp < cred.expiresAt) {
+            revert CredentialNotExpired(credentialId, cred.expiresAt);
+        }
 
         cred.status = CredentialStatus.Expired;
         cred.statusReason = "Expired";
@@ -246,6 +339,7 @@ contract CredentialRegistry {
 
     /**
      * @notice Verifies whether a credential is valid and matches an off-chain data hash.
+     * @dev Enables zero-PII verification by comparing cryptographic hashes without revealing personal data.
      * @param credentialId Identifier of the credential to verify.
      * @param expectedDataHash Expected keccak256 hash computed from off-chain proof.
      * @return isValid True if active, not expired, and hash matches.
@@ -265,6 +359,9 @@ contract CredentialRegistry {
             uint64 expiresAt
         )
     {
+        if (credentialId == bytes32(0)) revert InvalidCredentialId();
+        if (expectedDataHash == bytes32(0)) revert InvalidDataHash();
+
         Credential memory cred = credentials[credentialId];
         effectiveStatus = cred.status;
 
@@ -284,7 +381,7 @@ contract CredentialRegistry {
     }
 
     /**
-     * @notice Retrieves the stored metadata for a given credential ID.
+     * @notice Retrieves the stored privacy-preserving metadata for a given credential ID.
      * @param credentialId Identifier of the credential.
      * @return dataHash Hash commitment of the off-chain credential data.
      * @return ipfsCid IPFS CID of the off-chain credential document.
@@ -309,6 +406,8 @@ contract CredentialRegistry {
             string memory statusReason
         )
     {
+        if (credentialId == bytes32(0)) revert InvalidCredentialId();
+
         Credential memory cred = credentials[credentialId];
         return (
             cred.dataHash,
