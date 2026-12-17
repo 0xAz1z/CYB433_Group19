@@ -6,7 +6,7 @@
 | Osama Almaghthawi | 4405370 |
 | Abdulrhman Alblowi | 4503274 |
 | Abdulaziz Alharbi | 4500005 |
-| Member 4 | 4505761 |
+| Omar Alhoshah | 4505761 |
 | Member 5 | 4505769 |
 | Yousef Alharbi | 4503501 |
 
