@@ -54,9 +54,9 @@ contract CredentialRegistry {
         string ipfsCid;
         address issuer;
         uint64 issuedAt;
+        CredentialStatus status;
         uint64 expiresAt;
         uint64 revokedAt;
-        CredentialStatus status;
         string statusReason;
     }
 
@@ -159,7 +159,7 @@ contract CredentialRegistry {
      * @notice Authorizes a university faculty or registrar address to issue credentials.
      * @param issuer Address to grant issuer privileges.
      */
-    function addIssuer(address issuer) public onlyAdmin validAddress(issuer) {
+    function addIssuer(address issuer) external onlyAdmin validAddress(issuer) {
         if (authorizedIssuers[issuer]) revert IssuerAlreadyAuthorized(issuer);
 
         authorizedIssuers[issuer] = true;
@@ -170,7 +170,7 @@ contract CredentialRegistry {
      * @notice Removes issuer privileges from an address.
      * @param issuer Address to revoke issuer privileges from.
      */
-    function removeIssuer(address issuer) public onlyAdmin validAddress(issuer) {
+    function removeIssuer(address issuer) external onlyAdmin validAddress(issuer) {
         if (!authorizedIssuers[issuer]) revert IssuerNotAuthorized(issuer);
 
         authorizedIssuers[issuer] = false;
@@ -181,7 +181,7 @@ contract CredentialRegistry {
      * @notice Transfers administrative control to a new university admin address.
      * @param newAdmin Address of the new administrator.
      */
-    function transferAdmin(address newAdmin) public onlyAdmin validAddress(newAdmin) {
+    function transferAdmin(address newAdmin) external onlyAdmin validAddress(newAdmin) {
         address previousAdmin = admin;
         admin = newAdmin;
         emit AdminTransferred(previousAdmin, newAdmin);
@@ -202,32 +202,33 @@ contract CredentialRegistry {
     function issueCredential(
         bytes32 credentialId,
         bytes32 dataHash,
-        string memory ipfsCid,
+        string calldata ipfsCid,
         uint64 expiresAt
-    ) public onlyAuthorizedIssuer {
+    ) external onlyAuthorizedIssuer {
         if (credentialId == bytes32(0)) revert InvalidCredentialId();
         if (dataHash == bytes32(0)) revert InvalidDataHash();
         if (bytes(ipfsCid).length == 0) revert InvalidIpfsCid();
         if (expiresAt != 0 && expiresAt <= block.timestamp) {
             revert InvalidExpiration(expiresAt, block.timestamp);
         }
-        if (credentials[credentialId].status != CredentialStatus.None) {
+       Credential storage cred = credentials[credentialId];
+        if (cred.status != CredentialStatus.None) {
             revert CredentialAlreadyExists(credentialId);
         }
 
-        credentials[credentialId] = Credential({
-            dataHash: dataHash,
-            ipfsCid: ipfsCid,
-            issuer: msg.sender,
-            issuedAt: uint64(block.timestamp),
-            expiresAt: expiresAt,
-            revokedAt: 0,
-            status: CredentialStatus.Active,
-            statusReason: ""
-        });
+        cred.dataHash = dataHash;
+        cred.ipfsCid = ipfsCid;
+        cred.issuer = msg.sender;
+        cred.issuedAt = uint64(block.timestamp);
+        if (expiresAt != 0) {
+            cred.expiresAt = expiresAt;
+        }
+        cred.status = CredentialStatus.Active;
 
-        totalCredentials += 1;
-        issuerCredentialCount[msg.sender] += 1;
+        unchecked {
+            ++totalCredentials;
+            ++issuerCredentialCount[msg.sender];
+        }
 
         emit CredentialIssued(credentialId, msg.sender, dataHash, ipfsCid, expiresAt);
     }
@@ -237,17 +238,18 @@ contract CredentialRegistry {
      * @param credentialId Identifier of the credential to suspend.
      * @param reason Non-empty, non-PII administrative reason for suspension.
      */
-    function suspendCredential(bytes32 credentialId, string memory reason)
-        public
+    function suspendCredential(bytes32 credentialId, string calldata reason)
+        external
         onlyIssuerOrAdmin(credentialId)
     {
         if (bytes(reason).length == 0) revert EmptyReason();
 
-        Credential storage cred = credentials[credentialId];
-        if (cred.status != CredentialStatus.Active) {
+       Credential storage cred = credentials[credentialId];
+        CredentialStatus currentStatus = cred.status;
+        if (currentStatus != CredentialStatus.Active) {
             revert InvalidCredentialStatus(
                 credentialId,
-                cred.status,
+                currentStatus,
                 CredentialStatus.Active
             );
         }
@@ -262,19 +264,20 @@ contract CredentialRegistry {
      * @notice Reinstates a suspended credential back to Active status (Admin only).
      * @param credentialId Identifier of the suspended credential.
      */
-    function reinstateCredential(bytes32 credentialId) public onlyAdmin {
-        Credential storage cred = credentials[credentialId];
-        if (cred.status == CredentialStatus.None) revert CredentialNotFound(credentialId);
-        if (cred.status != CredentialStatus.Suspended) {
+    function reinstateCredential(bytes32 credentialId) external onlyAdmin {
+       Credential storage cred = credentials[credentialId];
+        CredentialStatus currentStatus = cred.status;
+        if (currentStatus == CredentialStatus.None) revert CredentialNotFound(credentialId);
+        if (currentStatus != CredentialStatus.Suspended) {
             revert InvalidCredentialStatus(
                 credentialId,
-                cred.status,
+                currentStatus,
                 CredentialStatus.Suspended
             );
         }
 
         cred.status = CredentialStatus.Active;
-        cred.statusReason = "";
+        delete cred.statusReason;
 
         emit CredentialReinstated(credentialId, msg.sender);
     }
@@ -284,20 +287,21 @@ contract CredentialRegistry {
      * @param credentialId Identifier of the credential to revoke.
      * @param reason Non-empty, non-PII administrative reason for revocation.
      */
-    function revokeCredential(bytes32 credentialId, string memory reason)
-        public
+    function revokeCredential(bytes32 credentialId, string calldata reason)
+        external
         onlyIssuerOrAdmin(credentialId)
     {
         if (bytes(reason).length == 0) revert EmptyReason();
 
         Credential storage cred = credentials[credentialId];
+        CredentialStatus currentStatus = cred.status;
         if (
-            cred.status != CredentialStatus.Active &&
-            cred.status != CredentialStatus.Suspended
+            currentStatus != CredentialStatus.Active &&
+            currentStatus != CredentialStatus.Suspended
         ) {
             revert InvalidCredentialStatus(
                 credentialId,
-                cred.status,
+                currentStatus,
                 CredentialStatus.Active
             );
         }
@@ -313,18 +317,20 @@ contract CredentialRegistry {
      * @notice Updates an expired credential's stored status to Expired.
      * @param credentialId Identifier of the credential past its expiration time.
      */
-    function markExpired(bytes32 credentialId) public {
+    function markExpired(bytes32 credentialId) external {
         Credential storage cred = credentials[credentialId];
-        if (cred.status == CredentialStatus.None) revert CredentialNotFound(credentialId);
-        if (cred.status != CredentialStatus.Active) {
+        CredentialStatus currentStatus = cred.status;
+        if (currentStatus == CredentialStatus.None) revert CredentialNotFound(credentialId);
+        if (currentStatus != CredentialStatus.Active) {
             revert InvalidCredentialStatus(
                 credentialId,
-                cred.status,
+                currentStatus,
                 CredentialStatus.Active
             );
         }
-        if (cred.expiresAt == 0 || block.timestamp < cred.expiresAt) {
-            revert CredentialNotExpired(credentialId, cred.expiresAt);
+        uint64 expiresAt = cred.expiresAt;
+        if (expiresAt == 0 || block.timestamp < expiresAt) {
+            revert CredentialNotExpired(credentialId, expiresAt);
         }
 
         cred.status = CredentialStatus.Expired;
@@ -349,7 +355,7 @@ contract CredentialRegistry {
      * @return expiresAt Expiration timestamp (0 if non-expiring).
      */
     function verifyCredential(bytes32 credentialId, bytes32 expectedDataHash)
-        public
+        external
         view
         returns (
             bool isValid,
@@ -362,13 +368,14 @@ contract CredentialRegistry {
         if (credentialId == bytes32(0)) revert InvalidCredentialId();
         if (expectedDataHash == bytes32(0)) revert InvalidDataHash();
 
-        Credential memory cred = credentials[credentialId];
+        Credential storage cred = credentials[credentialId];
         effectiveStatus = cred.status;
+        expiresAt = cred.expiresAt;
 
         if (
             effectiveStatus == CredentialStatus.Active &&
-            cred.expiresAt != 0 &&
-            block.timestamp >= cred.expiresAt
+            expiresAt != 0 &&
+            block.timestamp >= expiresAt
         ) {
             effectiveStatus = CredentialStatus.Expired;
         }
@@ -377,7 +384,7 @@ contract CredentialRegistry {
             effectiveStatus == CredentialStatus.Active &&
             cred.dataHash == expectedDataHash;
 
-        return (isValid, effectiveStatus, cred.issuer, cred.issuedAt, cred.expiresAt);
+        return (isValid, effectiveStatus, cred.issuer, cred.issuedAt, expiresAt);
     }
 
     /**
@@ -393,7 +400,7 @@ contract CredentialRegistry {
      * @return statusReason Non-PII reason string if suspended/revoked/expired.
      */
     function getCredential(bytes32 credentialId)
-        public
+        external
         view
         returns (
             bytes32 dataHash,
@@ -408,7 +415,7 @@ contract CredentialRegistry {
     {
         if (credentialId == bytes32(0)) revert InvalidCredentialId();
 
-        Credential memory cred = credentials[credentialId];
+        Credential storage cred = credentials[credentialId];
         return (
             cred.dataHash,
             cred.ipfsCid,

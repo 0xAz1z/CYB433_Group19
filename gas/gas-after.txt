@@ -1,0 +1,80 @@
+﻿
+  CredentialRegistry
+    role management
+      √ sets the deployer as admin and emits AdminTransferred
+      √ lets the admin add and remove an issuer and emits both events
+      √ rejects an unauthorized caller to addIssuer
+      √ rejects a zero address in addIssuer
+      √ rejects an unauthorized caller to removeIssuer
+      √ rejects a zero address in removeIssuer
+      √ rejects an unauthorized caller to transferAdmin
+      √ rejects a zero address in transferAdmin
+      √ rejects adding the same issuer twice
+      √ rejects removing an address that is not an issuer
+      √ transfers admin powers and removes them from the previous admin
+    issuance and verification
+      √ issues a credential, emits its metadata, and updates both counters
+      √ requires issuer authorization even for the admin
+      √ rejects a credential with zero credential ID
+      √ rejects a credential with zero data hash
+      √ rejects a credential with empty CID
+      √ rejects an expiration equal to the issuance block timestamp
+      √ rejects a duplicate ID across issuers without changing the record or counters
+      √ lets a public verifier check a matching commitment and read issuance metadata
+      √ rejects a mismatched commitment while reporting the record as Active
+      √ returns None and default metadata for an unknown nonzero ID
+      √ rejects a zero credential ID in both public readers
+      √ rejects a zero expected hash in verification
+    suspension, reinstatement, and revocation
+      √ blocks a different authorized issuer from calling suspendCredential
+      √ rejects an empty reason in suspendCredential
+      √ rejects an unknown ID in suspendCredential
+      √ blocks a different authorized issuer from calling revokeCredential
+      √ rejects an empty reason in revokeCredential
+      √ rejects an unknown ID in revokeCredential
+      √ lets the original issuer suspend an active credential
+      √ rejects suspending an already suspended credential
+      √ lets the admin reinstate a suspended credential and clears its reason
+      √ blocks the original issuer from reinstating a credential
+      √ rejects reinstatement of an unknown credential
+      √ rejects reinstatement of an active credential
+      √ lets the original issuer revoke an active credential and records the timestamp
+      √ lets the admin revoke a suspended credential
+      √ rejects repeat revocation and reinstatement of a revoked credential
+    expiration
+      √ reports expiry at the exact timestamp without changing stored status
+      √ lets a public caller persist expiry and emits CredentialExpired
+      √ rejects marking a credential expired before its deadline
+      √ rejects marking a non-expiring credential as expired
+      √ rejects marking an unknown credential as expired
+
+·----------------------------------------------|---------------------------|-------------|-----------------------------·
+|             Solc version: 0.8.24             ·  Optimizer enabled: true  ·  Runs: 200  ·  Block limit: 60000000 gas  │
+···············································|···························|·············|······························
+|  Methods                                                                                                             │
+·······················|·······················|·············|·············|·············|···············|··············
+|  Contract            ·  Method               ·  Min        ·  Max        ·  Avg        ·  # calls      ·  usd (avg)  │
+·······················|·······················|·············|·············|·············|···············|··············
+|  CredentialRegistry  ·  addIssuer            ·      47836  ·      47848  ·      47843  ·           19  ·          -  │
+·······················|·······················|·············|·············|·············|···············|··············
+|  CredentialRegistry  ·  issueCredential      ·     185818  ·     208045  ·     188993  ·            7  ·          -  │
+·······················|·······················|·············|·············|·············|···············|··············
+|  CredentialRegistry  ·  markExpired          ·          -  ·          -  ·      53100  ·            2  ·          -  │
+·······················|·······················|·············|·············|·············|···············|··············
+|  CredentialRegistry  ·  reinstateCredential  ·          -  ·          -  ·      31257  ·            2  ·          -  │
+·······················|·······················|·············|·············|·············|···············|··············
+|  CredentialRegistry  ·  removeIssuer         ·          -  ·          -  ·      25961  ·            2  ·          -  │
+·······················|·······················|·············|·············|·············|···············|··············
+|  CredentialRegistry  ·  revokeCredential     ·      60829  ·      77829  ·      70177  ·            5  ·          -  │
+·······················|·······················|·············|·············|·············|···············|··············
+|  CredentialRegistry  ·  suspendCredential    ·      53511  ·      55642  ·      54932  ·            6  ·          -  │
+·······················|·······················|·············|·············|·············|···············|··············
+|  CredentialRegistry  ·  transferAdmin        ·          -  ·          -  ·      28571  ·            2  ·          -  │
+·······················|·······················|·············|·············|·············|···············|··············
+|  Deployments                                 ·                                         ·  % of limit   ·             │
+···············································|·············|·············|·············|···············|··············
+|  CredentialRegistry                          ·          -  ·          -  ·    1262278  ·        2.1 %  ·          -  │
+·----------------------------------------------|-------------|-------------|-------------|---------------|-------------·
+
+  43 passing (1s)
+
