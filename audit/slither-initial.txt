@@ -1,0 +1,33 @@
+'npx hardhat clean' running (wd: C:\Users\ss\OneDrive\Desktop\project\CYB433_Group19)
+'npx hardhat clean --global' running (wd: C:\Users\ss\OneDrive\Desktop\project\CYB433_Group19)
+'npx hardhat compile --force' running (wd: C:\Users\ss\OneDrive\Desktop\project\CYB433_Group19)
+INFO:Detectors:
+Detector: incorrect-equality
+CredentialRegistry.verifyCredential(bytes32,bytes32) (contracts/CredentialRegistry.sol#351-381) uses a dangerous strict equality:
+	- effectiveStatus == CredentialStatus.Active && cred.expiresAt != 0 && block.timestamp >= cred.expiresAt (contracts/CredentialRegistry.sol#369-371)
+CredentialRegistry.verifyCredential(bytes32,bytes32) (contracts/CredentialRegistry.sol#351-381) uses a dangerous strict equality:
+	- isValid = effectiveStatus == CredentialStatus.Active && cred.dataHash == expectedDataHash (contracts/CredentialRegistry.sol#376-378)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#dangerous-strict-equalities
+INFO:Detectors:
+Detector: timestamp
+CredentialRegistry.issueCredential(bytes32,bytes32,string,uint64) (contracts/CredentialRegistry.sol#202-233) uses timestamp for comparisons
+	Dangerous comparisons:
+	- expiresAt != 0 && expiresAt <= block.timestamp (contracts/CredentialRegistry.sol#211)
+CredentialRegistry.markExpired(bytes32) (contracts/CredentialRegistry.sol#316-334) uses timestamp for comparisons
+	Dangerous comparisons:
+	- cred.expiresAt == 0 || block.timestamp < cred.expiresAt (contracts/CredentialRegistry.sol#326)
+CredentialRegistry.verifyCredential(bytes32,bytes32) (contracts/CredentialRegistry.sol#351-381) uses timestamp for comparisons
+	Dangerous comparisons:
+	- effectiveStatus == CredentialStatus.Active && cred.expiresAt != 0 && block.timestamp >= cred.expiresAt (contracts/CredentialRegistry.sol#369-371)
+	- isValid = effectiveStatus == CredentialStatus.Active && cred.dataHash == expectedDataHash (contracts/CredentialRegistry.sol#376-378)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#block-timestamp
+INFO:Detectors:
+Detector: solc-version
+Version constraint ^0.8.20 contains known severe issues (https://solidity.readthedocs.io/en/latest/bugs.html)
+	- VerbatimInvalidDeduplication
+	- FullInlinerNonExpressionSplitArgumentEvaluationOrder
+	- MissingSideEffectsOnSelectorAccess.
+It is used by:
+	- ^0.8.20 (contracts/CredentialRegistry.sol#2)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#incorrect-versions-of-solidity
+INFO:Slither:. analyzed (1 contracts with 102 detectors), 6 result(s) found
