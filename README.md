@@ -7,7 +7,7 @@
 | Abdulrhman Alblowi | 4503274 |
 | Abdulaziz Alharbi | 4500005 |
 | Omar Alhoshah | 4505761 |
-| Member 5 | 4505769 |
+| Youssef Attia | 4505769 |
 | Yousef Alharbi | 4503501 |
 
 ## Deployment Details (Sepolia Testnet)
