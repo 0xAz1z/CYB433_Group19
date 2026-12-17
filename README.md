@@ -3,8 +3,8 @@
 ## Group Members
 | Name | Student ID |
 | --- | --- |
-| Member 1 | 4405370 |
-| Member 2 | 4503274 |
+| Osama Almaghthawi | 4405370 |
+| Abdulrhman Alblowi | 4503274 |
 | Abdulaziz Alharbi | 4500005 |
 | Member 4 | 4505761 |
 | Member 5 | 4505769 |
